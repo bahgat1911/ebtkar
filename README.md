@@ -1,39 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ebtkar Task
 
-## Getting Started
+## 1. Dockerization of the Application
 
-First, run the development server:
+A multi-stage Dockerfile was created to containerize the Next.js application with Prisma:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- The builder stage installed dependencies, generated the Prisma client using `npx prisma generate`, and built the Next.js application with `npm run build`.
+- The runner stage copied the build artifacts, Prisma client, and required dependencies into a lightweight runtime container. The application was started with `next start`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+This approach produced a clean, production-ready Docker image for the application.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 2. Docker Compose Configuration
 
-## Learn More
+A `docker-compose.yml` file was prepared to orchestrate the services. It defined the following:
 
-To learn more about Next.js, take a look at the following resources:
+### MongoDB Service (db)
+- Based on the `mongo:6` image.
+- Configured to run with replica set support (`--replSet rs0 --bind_ip_all`).
+- Exposed port 27017.
+- Included a health check using `mongosh` to ensure the database was available before dependent services started.
+- Used a named volume `db_data` to persist database data.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Replica Set Initialization Service (mongo-setup)
+- Depended on the MongoDB container being healthy.
+- Contained a script to wait until the database was available, then execute `rs.initiate()` to configure the replica set.
+- Waited until a PRIMARY node was available before exiting.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# test-devOps
-# test-devops-1
-# test-devops-1
+### Application Service (app)
+- Built from the Dockerfile described in step 1.
+- Connected to MongoDB through the environment variable `DATABASE_URL`, pointing to the `appdb` database and specifying the replica set (`mongodb://db:27017/appdb?replicaSet=rs0`).
+- Depended on the successful completion of the `mongo-setup` service to ensure the replica set was initialized before application startup.
+- Exposed port 3000 for web access.

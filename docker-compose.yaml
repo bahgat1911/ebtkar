@@ -1,0 +1,56 @@
+name: devops
+
+services:
+  db:
+    image: mongo:6
+    container_name: devops_db
+    hostname: db
+    command: ["mongod", "--replSet=rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - db_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    restart: unless-stopped
+
+  mongo-setup:
+    image: mongo:6
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-lc"]
+    # one-liner with explicit separators; no heredocs/newlines that can collapse
+    command: >
+      set -e;
+      echo "Waiting for Mongo to accept connections...";
+      for i in {1..120}; do mongosh --host db:27017 --quiet --eval 'db.runCommand({ ping: 1 }).ok' >/dev/null && break || sleep 1; done;
+      echo "Checking replica set config...";
+      mongosh --host db:27017 --quiet --eval '
+        const cfg = db.getSiblingDB("local").system.replset.findOne();
+        if (!cfg) { rs.initiate({ _id: "rs0", members: [ { _id: 0, host: "db:27017" } ] }); print("rs.initiate() called"); }
+        else { print("Replica set already configured"); }
+      ';
+      echo "Waiting for PRIMARY...";
+      for i in {1..120}; do mongosh --host db:27017 --quiet --eval 'db.hello().isWritablePrimary' | grep -q true && { echo "PRIMARY ready"; exit 0; } || sleep 1; done;
+      echo "Timed out waiting for PRIMARY"; exit 2
+    restart: "no"
+
+  app:
+    build: .
+    container_name: devops_app
+    environment:
+      DATABASE_URL: "mongodb://db:27017/appdb?replicaSet=rs0"
+      NODE_ENV: "production"
+    depends_on:
+      mongo-setup:
+        condition: service_completed_successfully
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  db_data:
