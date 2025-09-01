@@ -1,4 +1,4 @@
-# Ebtkar Task
+# Ebtkar Application
 
 ## 1. Dockerization of the Application
 
@@ -32,3 +32,19 @@ A `docker-compose.yml` file was prepared to orchestrate the services. It defined
 - Connected to MongoDB through the environment variable `DATABASE_URL`, pointing to the `appdb` database and specifying the replica set (`mongodb://db:27017/appdb?replicaSet=rs0`).
 - Depended on the successful completion of the `mongo-setup` service to ensure the replica set was initialized before application startup.
 - Exposed port 3000 for web access.
+
+---
+
+## 3. How to Run and Test Locally
+
+Follow these steps to launch the application:
+
+### Prerequisites
+- Install **Docker** and **Docker Compose** on your system.
+- Clone this repository:
+  ```bash
+  git clone https://github.com/bahgat1911/ebtkar.git
+  cd ebtkar
+  then docker compose up --build
+
+
